@@ -1,0 +1,330 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+/* ─────────────────────────────────────────────
+   Ocean Trust Dark — Stackr Design System
+   (mirrored from Stackr Orchestrator)
+───────────────────────────────────────────── */
+:root {
+  /* Base palette */
+  --background:   222 47% 6%;
+  --foreground:   210 40% 96%;
+  --card:         222 47% 9%;
+  --card-foreground: 210 40% 96%;
+  --border:       222 30% 18%;
+  --input:        222 30% 18%;
+  --muted:        222 30% 16%;
+  --muted-foreground: 215 20% 55%;
+
+  /* Brand */
+  --primary:      221 83% 53%;
+  --primary-foreground: 210 40% 98%;
+  --accent:       199 89% 48%;
+  --accent-foreground: 222 47% 6%;
+
+  /* Semantic */
+  --success:      142 71% 45%;
+  --warning:      38 92% 50%;
+  --destructive:  0 72% 51%;
+  --info:         199 89% 48%;
+
+  --radius: 0.75rem;
+
+  /* ── Harness semantic aliases ── */
+  --color-bg:             hsl(var(--background));
+  --color-surface:        hsl(var(--card));
+  --color-border:         hsl(var(--border));
+  --color-border-bright:  hsl(222 30% 24%);
+  --color-primary:        hsl(var(--primary));
+  --color-accent:         hsl(var(--accent));
+  --color-success:        hsl(var(--success));
+  --color-warning:        hsl(var(--warning));
+  --color-error:          hsl(var(--destructive));
+  --color-text:           hsl(var(--foreground));
+  --color-muted:          hsl(var(--muted-foreground));
+
+  /* Gradients */
+  --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)));
+  --shadow-glow:   0 0 40px -10px hsl(var(--primary) / 0.35);
+  --shadow-card:   0 4px 24px -4px hsl(222 84% 4% / 0.55);
+  --shadow-elevated: 0 8px 40px -8px hsl(222 84% 4% / 0.65);
+}
+
+/* ─── Reset ───────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #root { height: 100%; }
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code, pre, .font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ─── Scrollbars ──────────────────────────── */
+* {
+  scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+  scrollbar-width: thin;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--muted-foreground) / 0.25);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: hsl(var(--muted-foreground) / 0.5);
+  background-clip: content-box;
+}
+
+/* ─── Keyframes ───────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(0.75); }
+}
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+@keyframes spin-ring {
+  to { transform: rotate(360deg); }
+}
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.4; }
+  50%       { opacity: 1; }
+}
+
+/* ─── Utility classes ─────────────────────── */
+.animate-fade-in    { animation: fade-in  0.35s ease both; }
+.animate-slide-up   { animation: slide-up 0.4s  ease-out both; }
+.animate-pulse-dot  { animation: pulse-dot 1.2s ease-in-out infinite; }
+.animate-spin-ring  { animation: spin-ring 1s   linear infinite; }
+.animate-pulse-glow { animation: pulse-glow 2s  ease-in-out infinite; }
+
+/* Primary gradient shimmer — blue → cyan (Ocean Trust) */
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    hsl(221 83% 45%) 0%,
+    hsl(221 83% 65%) 40%,
+    hsl(199 89% 60%) 60%,
+    hsl(221 83% 65%) 80%,
+    hsl(221 83% 45%) 100%
+  );
+  background-size: 200% auto;
+  animation: shimmer 1.8s linear infinite;
+}
+
+.cursor-blink::after {
+  content: '▋';
+  animation: blink 1s step-end infinite;
+  margin-left: 1px;
+  color: var(--color-primary);
+}
+
+/* ─── Design tokens extra ─────────────────── */
+:root {
+  --input-bg: hsl(222 47% 8%);
+  --input-bg-hover: hsl(222 47% 10%);
+}
+
+/* ─── Button system (Ocean Trust) ─────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-family: inherit;
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s, box-shadow 0.15s;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+.btn-sm { padding: 0.375rem 0.75rem; font-size: 0.75rem; }
+
+.btn-primary {
+  background: hsl(var(--primary));
+  color: #fff;
+  border-color: transparent;
+}
+.btn-primary:hover:not(:disabled) { background: hsl(221 83% 45%); }
+
+.btn-ghost {
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  border-color: hsl(var(--border));
+}
+.btn-ghost:hover:not(:disabled) {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--border));
+}
+
+.btn-destructive {
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+  border-color: hsl(var(--destructive) / 0.3);
+}
+.btn-destructive:hover:not(:disabled) { background: hsl(var(--destructive) / 0.18); }
+
+/* ─── Input system ─────────────────────────── */
+.input-field {
+  width: 100%;
+  background: var(--input-bg);
+  border: 1px solid hsl(var(--border));
+  color: hsl(var(--foreground));
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input-field::placeholder { color: hsl(var(--muted-foreground) / 0.45); }
+.input-field:focus {
+  border-color: hsl(var(--primary) / 0.6);
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.1);
+}
+
+.input-field-mono {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8125rem;
+}
+
+select.input-field { cursor: pointer; }
+
+/* ─── Panel / Card system ──────────────────── */
+.panel {
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  padding: 1.5rem;
+}
+.panel + .panel { /* handled by parent spacing */ }
+
+.panel-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+  letter-spacing: 0.03em;
+  margin-bottom: 0.375rem;
+}
+.panel-desc {
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  line-height: 1.5;
+}
+
+/* Label above input */
+.field-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  margin-bottom: 0.375rem;
+  letter-spacing: 0.02em;
+}
+
+/* ─── Component patterns (Ocean Trust) ───── */
+.glass-card {
+  background-color: hsl(var(--card) / 0.8);
+  backdrop-filter: blur(16px);
+  border: 1px solid hsl(var(--border) / 0.5);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.gradient-text {
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  background-image: var(--gradient-primary);
+}
+
+.glow-border {
+  border: 1px solid hsl(var(--primary) / 0.3);
+  box-shadow: var(--shadow-glow);
+}
+
+.scanlines {
+  position: relative;
+  overflow: hidden;
+}
+.scanlines::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    hsl(222 47% 6% / 0.06) 2px,
+    hsl(222 47% 6% / 0.06) 4px
+  );
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Subtle navy grid background */
+.grid-bg {
+  background-image:
+    linear-gradient(hsl(221 83% 53% / 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(221 83% 53% / 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* ─── Centralização de layout ─────────────── */
+.page-center {
+  width: 100%;
+  max-width: 80rem;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+@media (min-width: 1024px) {
+  .page-center { padding-left: 2rem; padding-right: 2rem; }
+}
+
+.nav-center {
+  width: 100%;
+  max-width: 80rem;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 3rem;
+}
+@media (min-width: 1024px) {
+  .nav-center { padding-left: 2rem; padding-right: 2rem; }
+}
