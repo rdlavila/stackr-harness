@@ -226,7 +226,7 @@ export function KpiTile({
         {unit && <span className="ml-1 text-[13px] font-medium tracking-normal text-text-muted">{unit}</span>}
       </span>
       {bar != null && <Meter value={bar} className="mt-1.5" />}
-      {trend && trend.length >= 2 && <Sparkline values={trend} />}
+      {trend && trend.length >= 2 && <Sparkline values={trend} tone={delta?.tone} />}
       {(delta || note) && (
         <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
           {delta && (
@@ -242,15 +242,17 @@ export function KpiTile({
   )
 }
 
-/** Linha curta de tendência, curva suave em azul do logo, com o último ponto marcado. */
-export function Sparkline({ values }: { values: number[] }) {
+/** Linha curta de tendência com o último ponto marcado, na mesma cor da variação (azul do logo quando neutra). */
+const sparkColor: Record<DeltaTone, string> = { success: 'text-success', danger: 'text-danger', neutral: 'text-brand-500' }
+
+export function Sparkline({ values, tone = 'neutral' }: { values: number[]; tone?: DeltaTone }) {
   const W = 120
   const H = 28
   const { path, end } = smoothPath(values, W, H, 3)
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 h-7 w-[120px] overflow-visible" aria-hidden>
-      <path d={path} fill="none" stroke="var(--brand-500)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={end[0]} cy={end[1]} r="2.5" fill="var(--brand-500)" />
+    <svg viewBox={`0 0 ${W} ${H}`} className={cn('mt-1 h-7 w-[120px] overflow-visible', sparkColor[tone])} aria-hidden>
+      <path d={path} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={end[0]} cy={end[1]} r="2.5" fill="currentColor" />
     </svg>
   )
 }
