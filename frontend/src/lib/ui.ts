@@ -51,3 +51,46 @@ export function formatMs(ms: number) {
 export function plural(n: number, one: string, many: string) {
   return `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 }
+
+// ── Séries ────────────────────────────────────────────────────────────────────
+
+/** Caminho SVG suave (Catmull-Rom convertida em Bézier) para uma série, e o último ponto dela. */
+export function smoothPath(values: number[], width: number, height: number, pad = 2) {
+  const max = Math.max(...values)
+  const min = Math.min(...values)
+  const range = max - min || 1
+  const points = values.map((v, i) => [
+    values.length > 1 ? (i / (values.length - 1)) * width : width / 2,
+    height - pad - ((v - min) / range) * (height - pad * 2),
+  ])
+  let path = `M${points[0][0]},${points[0][1]}`
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] ?? points[i]
+    const p1 = points[i]
+    const p2 = points[i + 1]
+    const p3 = points[i + 2] ?? p2
+    const c1y = Math.min(height, Math.max(0, p1[1] + (p2[1] - p0[1]) / 6))
+    const c2y = Math.min(height, Math.max(0, p2[1] - (p3[1] - p1[1]) / 6))
+    path += ` C${p1[0] + (p2[0] - p0[0]) / 6},${c1y} ${p2[0] - (p3[0] - p1[0]) / 6},${c2y} ${p2[0]},${p2[1]}`
+  }
+  return { path, end: points[points.length - 1] }
+}
+
+/**
+ * Variação do último ponto da série contra a média dos anteriores, em %.
+ * Para custo, subir é ruim (vermelho) e cair é bom (verde). Precisa de ao menos 2 pontos.
+ */
+export function costDelta(values: number[]) {
+  if (values.length < 2) return undefined
+  const last = values[values.length - 1]
+  const previous = values.slice(0, -1)
+  const average = previous.reduce((a, b) => a + b, 0) / previous.length
+  if (average === 0) return undefined
+  const pct = ((last - average) / average) * 100
+  const rounded = Math.round(pct)
+  return {
+    label: `${rounded > 0 ? '+' : ''}${rounded.toLocaleString('pt-BR')}%`,
+    tone: rounded > 0 ? ('danger' as const) : rounded < 0 ? ('success' as const) : ('neutral' as const),
+    direction: rounded > 0 ? ('up' as const) : rounded < 0 ? ('down' as const) : ('flat' as const),
+  }
+}

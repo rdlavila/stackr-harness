@@ -3,7 +3,7 @@ import { ChevronRightIcon } from 'lucide-react'
 import type { CostSummary, TaskCost } from '../types'
 import { costsApi } from '../services/costs'
 import { Brief, Card, CardHeader, EmptyState, KpiStrip, KpiTile, Loading, Meter, Notice, PageHeader, SheetBar } from '../components/ui'
-import { cn, formatMs, formatTokens, formatUsd, plural, td, tdNum, th, thRight } from '../lib/ui'
+import { cn, costDelta, formatMs, formatTokens, formatUsd, plural, td, tdNum, th, thRight } from '../lib/ui'
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -34,6 +34,8 @@ export function CostsPage() {
   const chronological = [...tasks].sort((a, b) => a.started_at.localeCompare(b.started_at))
   const priciest = tasks.length ? tasks.reduce((a, b) => (b.total_cost_usd > a.total_cost_usd ? b : a)) : null
   const average = tasks.length ? total / tasks.length : 0
+  const costSeries = chronological.map((t) => t.total_cost_usd)
+  const tokenSeries = chronological.map((t) => t.total_tokens)
 
   const brief = tasks.length === 0
     ? 'Nenhuma tarefa executada nesta sessão. Os custos aparecem aqui assim que a primeira tarefa rodar.'
@@ -59,8 +61,20 @@ export function CostsPage() {
             <Brief>{brief}</Brief>
 
             <KpiStrip>
-              <KpiTile label="Custo total" value={formatUsd(total)} note={tasks.length ? `média de ${formatUsd(average)} por tarefa` : undefined} />
-              <KpiTile label="Tokens" value={formatTokens(summary?.session_total_tokens ?? 0)} />
+              <KpiTile
+                label="Custo total"
+                value={formatUsd(total)}
+                delta={costDelta(costSeries)}
+                note={costSeries.length >= 2 ? 'última tarefa contra a média' : tasks.length ? `média de ${formatUsd(average)} por tarefa` : undefined}
+                trend={costSeries}
+              />
+              <KpiTile
+                label="Tokens"
+                value={formatTokens(summary?.session_total_tokens ?? 0)}
+                delta={costDelta(tokenSeries)}
+                note={tokenSeries.length >= 2 ? 'última tarefa contra a média' : undefined}
+                trend={tokenSeries}
+              />
               <KpiTile label="Tarefas executadas" value={tasks.length} />
               <KpiTile label="Providers usados" value={providerEntries.length} note={providerEntries[0]?.[0]} />
             </KpiStrip>

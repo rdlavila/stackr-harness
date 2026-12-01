@@ -6,7 +6,7 @@ import { api, settingsApi } from '../services/api'
 import { costsApi } from '../services/costs'
 import { useTaskRealtime } from '../services/taskRealtime'
 import { useProviderHealth } from '../lib/useProviderHealth'
-import { cn, formatTokens, formatUsd, plural, RUN_STATUS } from '../lib/ui'
+import { cn, costDelta, formatTokens, formatUsd, plural, RUN_STATUS } from '../lib/ui'
 import { TaskActions } from '../components/TaskActions'
 import { StepTimeline } from '../components/StepTimeline'
 import { LogTerminal } from '../components/LogTerminal'
@@ -276,6 +276,7 @@ export function DevHarnessMonitor({ draft, onNavigate }: { draft: TaskDraft | nu
 
   const offline = health.healths.filter((h) => h.status !== 'online' && h.status !== 'unknown').map((h) => h.provider_name)
   const online = health.healths.filter((h) => h.status === 'online').length
+  const sessionCostSeries = [...(costSummary?.task_costs ?? [])].sort((a, b) => a.started_at.localeCompare(b.started_at)).map((t) => t.total_cost_usd)
   const running = tasks.filter((t) => t.status === 'running').length
   const finished = tasks.filter((t) => t.status === 'success').length
   const done = activeTask?.steps.filter((s) => s.status === 'success').length ?? 0
@@ -302,7 +303,13 @@ export function DevHarnessMonitor({ draft, onNavigate }: { draft: TaskDraft | nu
         <KpiStrip>
           <KpiTile label="Tarefas" value={tasks.length} note={`${running} em execução, ${finished} concluídas`} />
           <KpiTile label="Progresso da tarefa" value={activeTask ? `${progress}%` : '—'} bar={activeTask ? progress : undefined} note={activeTask ? `${done} de ${activeTask.steps.length} etapas` : 'Nenhuma tarefa ativa'} />
-          <KpiTile label="Custo da sessão" value={formatUsd(costSummary?.session_total_usd ?? 0)} note={`${formatTokens(costSummary?.session_total_tokens ?? 0)} tokens`} />
+          <KpiTile
+            label="Custo da sessão"
+            value={formatUsd(costSummary?.session_total_usd ?? 0)}
+            delta={costDelta(sessionCostSeries)}
+            note={sessionCostSeries.length >= 2 ? 'última tarefa contra a média' : `${formatTokens(costSummary?.session_total_tokens ?? 0)} tokens`}
+            trend={sessionCostSeries}
+          />
           <KpiTile label="Providers online" value={health.healths.length ? `${online} de ${health.healths.length}` : '—'} note={offline.length ? `${offline.length} sem conexão` : health.lastChecked ? 'Todos respondendo' : 'Ainda não verificado'} />
         </KpiStrip>
 

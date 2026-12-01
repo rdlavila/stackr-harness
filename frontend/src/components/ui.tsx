@@ -16,7 +16,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { cn, fieldClass, RUN_STATUS, type StatusTone } from '../lib/ui'
+import { cn, fieldClass, RUN_STATUS, smoothPath, type StatusTone } from '../lib/ui'
 
 // ── Botões ────────────────────────────────────────────────────────────────────
 // Primário em vidro com tinta azul; secundário em vidro claro; nada de pílula (raio 6px).
@@ -189,15 +189,16 @@ const deltaColor: Record<DeltaTone, string> = { success: 'text-success', danger:
 /** Faixa única de indicadores divididos por linhas finas, sem caixa por indicador. */
 export function KpiStrip({ children }: { children: ReactNode }) {
   return (
-    <div className="grid divide-y divide-border-subtle rounded-lg border border-border-subtle bg-surface sm:grid-cols-2 sm:divide-y-0 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:divide-x">
+    <div className="grid divide-y divide-border-subtle rounded-lg border border-border-subtle bg-surface shadow-elev-1 sm:grid-cols-2 sm:divide-y-0 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:divide-x">
       {children}
     </div>
   )
 }
 
 /**
- * Indicador: rótulo de 13px, número de 30px tabular, variação em texto colorido com seta
- * e nota. A barra só aparece quando o número é uma proporção real.
+ * Indicador: rótulo de 13px, número de 30px tabular, variação em texto colorido com seta,
+ * nota e linha de tendência. A barra só aparece quando o número é uma proporção real;
+ * a tendência e a variação só quando há uma série real (nunca inventadas).
  */
 export function KpiTile({
   label,
@@ -206,6 +207,7 @@ export function KpiTile({
   delta,
   note,
   bar,
+  trend,
 }: {
   label: string
   value: ReactNode
@@ -213,6 +215,7 @@ export function KpiTile({
   delta?: { label: string; tone?: DeltaTone; direction?: 'up' | 'down' | 'flat' }
   note?: ReactNode
   bar?: number
+  trend?: number[]
 }) {
   const Arrow = delta?.direction === 'down' ? ArrowDownRightIcon : delta?.direction === 'flat' ? MinusIcon : ArrowUpRightIcon
   return (
@@ -223,6 +226,7 @@ export function KpiTile({
         {unit && <span className="ml-1 text-[13px] font-medium tracking-normal text-text-muted">{unit}</span>}
       </span>
       {bar != null && <Meter value={bar} className="mt-1.5" />}
+      {trend && trend.length >= 2 && <Sparkline values={trend} />}
       {(delta || note) && (
         <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
           {delta && (
@@ -235,6 +239,19 @@ export function KpiTile({
         </div>
       )}
     </div>
+  )
+}
+
+/** Linha curta de tendência, curva suave em azul do logo, com o último ponto marcado. */
+export function Sparkline({ values }: { values: number[] }) {
+  const W = 120
+  const H = 28
+  const { path, end } = smoothPath(values, W, H, 3)
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 h-7 w-[120px] overflow-visible" aria-hidden>
+      <path d={path} fill="none" stroke="var(--brand-500)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={end[0]} cy={end[1]} r="2.5" fill="var(--brand-500)" />
+    </svg>
   )
 }
 

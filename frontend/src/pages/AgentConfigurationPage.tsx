@@ -58,7 +58,7 @@ function AgentCard({ cfg, modelName, selected, top, onSelect }: { cfg: AgentConf
         'flex min-w-0 cursor-pointer flex-col gap-2.5 rounded-lg border bg-surface p-3.5 text-left shadow-elev-1 transition-[border-color,box-shadow] hover:border-brand-300',
         top ? 'w-full max-w-xs' : 'w-full',
         selected || top ? 'border-brand-600' : 'border-border-subtle',
-        selected && 'ring-3 ring-brand-50',
+        (selected || top) && 'ring-3 ring-brand-50',
         !cfg.enabled && 'opacity-70',
       )}
     >
