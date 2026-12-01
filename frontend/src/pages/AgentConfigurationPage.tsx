@@ -1,31 +1,27 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import type { Page } from '../App'
 import type { AgentConfig, AIModel, Provider } from '../types'
 import { agentConfigsApi, modelsApi } from '../services/models'
 import { providersApi } from '../services/providers'
+import { cn, plural } from '../lib/ui'
+import { Brief, BriefAction, Button, Card, CardHeader, DetailList, Dialog, Field, Input, Loading, Notice, PageHeader, Select, SheetBar, StatusIndicator, Switch, Textarea } from '../components/ui'
 
-const AGENT_DESC: Record<string, string> = {
-  orchestrator_agent:  'Controla o fluxo, valida gates e bloqueia etapas inválidas',
-  planner_agent:       'Analisa requisitos e cria o plano técnico',
-  architect_agent:     'Define arquitetura e componentes',
-  developer_agent:     'Gera e implementa o código',
-  reviewer_agent:      'Revisa qualidade e padrões',
-  qa_agent:            'Executa testes e validações',
-  documentation_agent: 'Gera documentação e changelog',
+const ORCHESTRATOR = 'orchestrator_agent'
+
+/** Nome em português e papel de cada agente do pipeline; o identificador continua em inglês. */
+const AGENT_INFO: Record<string, { label: string; role: string }> = {
+  orchestrator_agent: { label: 'Orquestrador', role: 'Controla o fluxo, valida gates e bloqueia etapas inválidas' },
+  planner_agent: { label: 'Planejador', role: 'Analisa requisitos e cria o plano técnico' },
+  architect_agent: { label: 'Arquiteto', role: 'Define arquitetura e componentes' },
+  developer_agent: { label: 'Desenvolvedor', role: 'Gera e implementa o código' },
+  reviewer_agent: { label: 'Revisor', role: 'Revisa qualidade e padrões' },
+  qa_agent: { label: 'QA', role: 'Executa testes e validações' },
+  documentation_agent: { label: 'Documentação', role: 'Gera documentação e changelog' },
 }
 
-const thStyle: React.CSSProperties = {
-  padding: '10px 16px', textAlign: 'left', fontSize: '0.7rem', fontWeight: 600,
-  letterSpacing: '0.08em', textTransform: 'uppercase', color: 'hsl(215 20% 45%)',
-  borderBottom: '1px solid hsl(222 30% 18%)', whiteSpace: 'nowrap',
-}
-const tdStyle: React.CSSProperties = {
-  padding: '14px 16px', borderBottom: '1px solid hsl(222 30% 13%)', verticalAlign: 'middle',
-}
-const selectStyle: React.CSSProperties = {
-  background: 'hsl(222 47% 8%)', border: '1px solid hsl(222 30% 22%)', borderRadius: '8px',
-  color: 'hsl(210 40% 90%)', fontSize: '0.8125rem', height: '32px',
-  padding: '0 10px', outline: 'none', cursor: 'pointer', width: '100%', boxSizing: 'border-box',
-}
+const infoOf = (name: string) => AGENT_INFO[name] ?? { label: name, role: 'Agente personalizado' }
+const initials = (label: string) => label.slice(0, 2).toUpperCase()
 
 type FormData = {
   agent_name: string
@@ -50,10 +46,79 @@ function configToForm(c: AgentConfig): FormData {
   }
 }
 
-export function AgentConfigurationPage() {
+/** Cartão do organograma: iniciais em círculo neutro, nome, papel, modelo e situação. */
+function AgentCard({ cfg, modelName, selected, top, onSelect }: { cfg: AgentConfig; modelName: string; selected: boolean; top?: boolean; onSelect: () => void }) {
+  const info = infoOf(cfg.agent_name)
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        'flex min-w-0 cursor-pointer flex-col gap-2.5 rounded-lg border bg-surface p-3.5 text-left shadow-elev-1 transition-[border-color,box-shadow] hover:border-brand-300',
+        top ? 'w-full max-w-xs' : 'w-full',
+        selected || top ? 'border-brand-600' : 'border-border-subtle',
+        (selected || top) && 'ring-3 ring-brand-50',
+        !cfg.enabled && 'opacity-70',
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-subtle text-[13px] font-semibold text-text-default shadow-[inset_0_0_0_1px_var(--border-subtle)]">{initials(info.label)}</span>
+        <div className="min-w-0">
+          <p className="truncate text-[14.5px] font-semibold text-text-strong">{info.label}</p>
+          <p className="truncate font-mono text-[11.5px] text-text-muted">{cfg.agent_name}</p>
+        </div>
+      </div>
+      <p className="line-clamp-2 min-h-[2.6em] text-[12.5px] leading-[1.3] text-text-muted">{info.role}</p>
+      <p className="truncate text-[12.5px] text-text-default">{modelName}</p>
+      <StatusIndicator tone={cfg.enabled ? 'success' : 'neutral'} label={cfg.enabled ? 'Ativo' : 'Inativo'} size="sm" />
+    </button>
+  )
+}
+
+/** Organograma: o orquestrador no topo e os agentes que ele chama ligados por linhas finas. */
+function OrgChart({ top, others, selected, onSelect, modelNameOf }: { top: AgentConfig[]; others: AgentConfig[]; selected: string | null; onSelect: (name: string) => void; modelNameOf: (c: AgentConfig) => string }) {
+  const columns = Math.min(Math.max(others.length, 1), 6)
+  return (
+    <div className="overflow-x-auto">
+      <div className="flex min-w-[56rem] flex-col items-center py-1">
+        {top.length > 0 && (
+          <div className="flex w-full flex-wrap justify-center gap-3">
+            {top.map((c) => <AgentCard key={c.agent_name} cfg={c} top modelName={modelNameOf(c)} selected={selected === c.agent_name} onSelect={() => onSelect(c.agent_name)} />)}
+          </div>
+        )}
+        {top.length > 0 && others.length > 0 && (
+          <>
+            <span className="h-5 w-[1.5px] bg-border-strong/50" aria-hidden />
+            {columns > 1 ? (
+              <div className="relative h-5" style={{ width: `calc(${100 - 100 / columns}% - ${12 - 12 / columns}px)` }} aria-hidden>
+                <span className="absolute inset-x-0 top-0 h-[1.5px] bg-border-strong/50" />
+                {Array.from({ length: columns }, (_, i) => (
+                  <span key={i} className="absolute top-0 h-5 w-[1.5px] bg-border-strong/50" style={{ left: `${(i / (columns - 1)) * 100}%` }} />
+                ))}
+              </div>
+            ) : (
+              <span className="h-5 w-[1.5px] bg-border-strong/50" aria-hidden />
+            )}
+          </>
+        )}
+        {others.length > 0 && (
+          <div className="grid w-full gap-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+            {others.map((c) => <AgentCard key={c.agent_name} cfg={c} modelName={modelNameOf(c)} selected={selected === c.agent_name} onSelect={() => onSelect(c.agent_name)} />)}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function AgentConfigurationPage({ onNavigate }: { onNavigate: (page: Page) => void }) {
   const [configs, setConfigs] = useState<AgentConfig[]>([])
   const [models, setModels] = useState<AIModel[]>([])
   const [providers, setProviders] = useState<Provider[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
@@ -66,9 +131,33 @@ export function AgentConfigurationPage() {
   useEffect(() => {
     Promise.all([agentConfigsApi.list(), modelsApi.list(), providersApi.list()])
       .then(([c, m, p]) => { setConfigs(c); setModels(m); setProviders(p) })
+      .catch(() => setLoadError('Não foi possível carregar os agentes. Confira se a API do Harness está no ar.'))
+      .finally(() => setLoaded(true))
   }, [])
 
   const getProviderModels = (pid: string) => models.filter((m) => m.provider_id === pid && m.active)
+  const modelNameOf = (c: AgentConfig) => models.find((m) => m.id === c.model_id)?.name ?? c.model_id
+  const providerNameOf = (c: AgentConfig) => providers.find((p) => p.id === c.provider_id)?.name ?? c.provider_id
+
+  const top = configs.filter((c) => c.agent_name === ORCHESTRATOR)
+  const others = configs.filter((c) => c.agent_name !== ORCHESTRATOR)
+  const current = configs.find((c) => c.agent_name === selected) ?? top[0] ?? configs[0] ?? null
+
+  const summary = useMemo(() => {
+    if (configs.length === 0) return 'Nenhum agente configurado ainda. Crie o primeiro e associe um provider e um modelo.'
+    const enabled = configs.filter((c) => c.enabled)
+    const activeModelIds = new Set(models.filter((m) => m.active).map((m) => m.id))
+    const withoutModel = enabled.filter((c) => !activeModelIds.has(c.model_id)).map((c) => infoOf(c.agent_name).label)
+    const usage = new Map<string, number>()
+    for (const c of enabled) usage.set(c.model_id, (usage.get(c.model_id) ?? 0) + 1)
+    const [topModel, topCount] = [...usage.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0]
+    const parts = [`${plural(configs.length, 'agente', 'agentes')}, ${plural(enabled.length, 'ativo', 'ativos')}.`]
+    if (topModel && topCount > 1) parts.push(`${topCount} usam ${models.find((m) => m.id === topModel)?.name ?? topModel}.`)
+    if (withoutModel.length) parts.push(`Sem modelo ativo: ${withoutModel.join(', ')}.`)
+    return parts.join(' ')
+  }, [configs, models])
+
+  const needsModel = configs.some((c) => c.enabled && !models.some((m) => m.id === c.model_id && m.active))
 
   async function update(agentName: string, patch: Partial<AgentConfig>) {
     setSaving(agentName)
@@ -83,12 +172,14 @@ export function AgentConfigurationPage() {
     try {
       await agentConfigsApi.delete(agentName)
       setConfigs((prev) => prev.filter((c) => c.agent_name !== agentName))
+      setSelected(null)
     } finally { setDeletingId(null) }
   }
 
   function openCreate() {
     setEditingName(null)
-    setForm({ ...EMPTY_FORM, provider_id: providers[0]?.id ?? '' })
+    const pid = providers[0]?.id ?? ''
+    setForm({ ...EMPTY_FORM, provider_id: pid, model_id: getProviderModels(pid)[0]?.id ?? '' })
     setModalError(null)
     setModalOpen(true)
   }
@@ -128,15 +219,15 @@ export function AgentConfigurationPage() {
       } else {
         const created = await agentConfigsApi.create(payload)
         setConfigs((prev) => [...prev, created])
+        setSelected(created.agent_name)
       }
       closeModal()
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e)
-      setModalError(msg.includes('409') ? 'Agente com esse nome já existe.' : 'Erro ao salvar. Verifique os dados.')
+      setModalError(msg.includes('409') ? 'Já existe um agente com esse nome.' : 'Erro ao salvar. Verifique os dados.')
     } finally { setModalSaving(false) }
   }
 
-  // Update model when provider changes in modal
   function onModalProviderChange(pid: string) {
     const first = getProviderModels(pid)[0]
     setForm((prev) => ({ ...prev, provider_id: pid, model_id: first?.id ?? '' }))
@@ -145,327 +236,148 @@ export function AgentConfigurationPage() {
   const modalProviderModels = getProviderModels(form.provider_id)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }} className="animate-fade-in">
+    <>
+      <SheetBar
+        section="Agentes"
+        detail={current ? infoOf(current.agent_name).label : undefined}
+        actions={<Button onClick={openCreate}><PlusIcon aria-hidden /> Novo agente</Button>}
+      />
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          eyebrow="Agentes"
+          title="Agentes do pipeline"
+          description="O orquestrador controla o fluxo e chama cada agente na sua etapa. Associe cada um a um provider e a um modelo."
+        />
 
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <div>
-          <h1 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'hsl(210 40% 96%)', margin: 0 }}>
-            Configuração de Agentes
-          </h1>
-          <p style={{ fontSize: '0.875rem', color: 'hsl(215 20% 55%)', marginTop: '4px' }}>
-            Associe cada agente ao provider e modelo de IA
-          </p>
-        </div>
-        <button
-          onClick={openCreate}
-          style={{
-            padding: '8px 16px', borderRadius: '8px', fontSize: '0.8125rem', fontWeight: 500,
-            cursor: 'pointer', background: 'hsl(221 83% 53% / 0.15)',
-            color: 'hsl(221 83% 70%)', border: '1px solid hsl(221 83% 53% / 0.35)',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          + Novo Agente
-        </button>
-      </div>
+        {loadError && <Notice>{loadError}</Notice>}
+        {!loaded ? <Loading label="Carregando agentes" /> : !loadError && (
+          <>
+            <Brief action={needsModel ? <BriefAction onClick={() => onNavigate('models')}>Ver modelos</BriefAction> : undefined}>{summary}</Brief>
 
-      {/* Table */}
-      <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr>
-              <th style={thStyle}>Agente</th>
-              <th style={thStyle}>Descrição</th>
-              <th style={{ ...thStyle, width: '160px' }}>Provider</th>
-              <th style={{ ...thStyle, width: '200px' }}>Modelo</th>
-              <th style={{ ...thStyle, width: '90px' }}>Temp.</th>
-              <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>Status</th>
-              <th style={{ ...thStyle, width: '80px', textAlign: 'center' }}>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {configs.map((cfg) => {
-              const isSaving = saving === cfg.agent_name
-              const provModels = getProviderModels(cfg.provider_id)
-
-              return (
-                <tr key={cfg.agent_name} style={{ opacity: cfg.enabled ? 1 : 0.45, transition: 'opacity 0.2s' }}>
-                  <td style={tdStyle}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      {isSaving && (
-                        <span className="animate-spin-ring" style={{ width: 12, height: 12, border: '2px solid hsl(221 83% 53% / 0.3)', borderTopColor: 'hsl(221 83% 53%)', borderRadius: '50%', flexShrink: 0 }} />
-                      )}
-                      <span style={{ fontSize: '0.8125rem', fontFamily: 'JetBrains Mono, monospace', fontWeight: 500, color: 'hsl(210 40% 96%)', whiteSpace: 'nowrap' }}>
-                        {cfg.agent_name}
-                      </span>
-                    </div>
-                  </td>
-
-                  <td style={tdStyle}>
-                    <span style={{ fontSize: '0.8125rem', color: 'hsl(215 20% 58%)' }}>
-                      {AGENT_DESC[cfg.agent_name] ?? '—'}
-                    </span>
-                  </td>
-
-                  <td style={tdStyle}>
-                    <select
-                      value={cfg.provider_id}
-                      onChange={(e) => update(cfg.agent_name, {
-                        provider_id: e.target.value,
-                        model_id: getProviderModels(e.target.value)[0]?.id ?? cfg.model_id,
-                      })}
-                      style={{ ...selectStyle, width: '140px' }}
-                    >
-                      {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                  </td>
-
-                  <td style={tdStyle}>
-                    <select
-                      value={cfg.model_id}
-                      onChange={(e) => update(cfg.agent_name, { model_id: e.target.value })}
-                      style={selectStyle}
-                    >
-                      {provModels.length > 0
-                        ? provModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)
-                        : <option value={cfg.model_id}>{cfg.model_id}</option>
-                      }
-                    </select>
-                  </td>
-
-                  <td style={tdStyle}>
-                    <input
-                      type="number" min={0} max={2} step={0.1}
-                      value={cfg.temperature}
-                      onChange={(e) => update(cfg.agent_name, { temperature: parseFloat(e.target.value) })}
-                      style={{ ...selectStyle, textAlign: 'center' }}
-                    />
-                  </td>
-
-                  <td style={{ ...tdStyle, textAlign: 'center' }}>
-                    <button
-                      onClick={() => update(cfg.agent_name, { enabled: !cfg.enabled })}
-                      style={{
-                        padding: '5px 14px', borderRadius: '100px', fontSize: '0.75rem', fontWeight: 600,
-                        cursor: 'pointer', transition: 'all 0.15s',
-                        ...(cfg.enabled
-                          ? { background: 'hsl(142 71% 45% / 0.12)', color: 'hsl(142 71% 52%)', border: '1px solid hsl(142 71% 45% / 0.3)' }
-                          : { background: 'hsl(222 30% 14%)', color: 'hsl(215 20% 50%)', border: '1px solid hsl(222 30% 22%)' }
-                        ),
-                      }}
-                    >
-                      {cfg.enabled ? 'Ativo' : 'Inativo'}
-                    </button>
-                  </td>
-
-                  <td style={{ ...tdStyle, textAlign: 'center' }}>
-                    <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
-                      <IconBtn title="Editar" onClick={() => openEdit(cfg)}>
-                        <PencilIcon />
-                      </IconBtn>
-                      <IconBtn
-                        title="Excluir" danger
-                        loading={deletingId === cfg.agent_name}
-                        onClick={() => handleDelete(cfg.agent_name)}
-                      >
-                        <TrashIcon />
-                      </IconBtn>
-                    </div>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Modal */}
-      {modalOpen && (
-        <div
-          onClick={(e) => { if (e.target === e.currentTarget) closeModal() }}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 50,
-            background: 'hsl(222 40% 8% / 0.75)', backdropFilter: 'blur(4px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px',
-          }}
-        >
-          <div style={{
-            background: 'hsl(222 30% 11%)', border: '1px solid hsl(222 30% 20%)',
-            borderRadius: '12px', padding: '28px', width: '100%', maxWidth: '520px',
-            display: 'flex', flexDirection: 'column', gap: '18px',
-            maxHeight: '90vh', overflowY: 'auto',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: 'hsl(210 40% 96%)' }}>
-                {editingName ? 'Editar Agente' : 'Novo Agente'}
-              </h2>
-              <button onClick={closeModal} style={{ background: 'none', border: 'none', color: 'hsl(215 20% 48%)', cursor: 'pointer', fontSize: '1.25rem', padding: '2px 6px' }}>×</button>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <Field label="Nome do Agente">
-                <ModalInput
-                  value={form.agent_name}
-                  onChange={(v) => setField('agent_name', v)}
-                  placeholder="ex: orchestrator_agent"
-                  mono disabled={!!editingName}
-                />
-              </Field>
-
-              <Field label="Provider">
-                <select value={form.provider_id} onChange={(e) => onModalProviderChange(e.target.value)} style={modalSelectStyle}>
-                  {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </Field>
-
-              <Field label="Modelo">
-                <select value={form.model_id} onChange={(e) => setField('model_id', e.target.value)} style={modalSelectStyle}>
-                  {modalProviderModels.length > 0
-                    ? modalProviderModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)
-                    : <option value={form.model_id}>{form.model_id || '— nenhum modelo ativo —'}</option>
-                  }
-                </select>
-              </Field>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <Field label="Temperature (0–2)">
-                  <ModalInput value={form.temperature} onChange={(v) => setField('temperature', v)} placeholder="0.7" />
-                </Field>
-                <Field label="Max Tokens">
-                  <ModalInput value={form.max_tokens} onChange={(v) => setField('max_tokens', v)} placeholder="padrão do modelo" />
-                </Field>
-              </div>
-
-              <Field label="System Prompt (opcional)">
-                <textarea
-                  value={form.system_prompt}
-                  onChange={(e) => setField('system_prompt', e.target.value)}
-                  placeholder="Instrução de sistema personalizada..."
-                  rows={4}
-                  style={{
-                    background: 'hsl(222 30% 14%)', border: '1px solid hsl(222 30% 22%)',
-                    borderRadius: '6px', color: 'hsl(210 40% 90%)', fontSize: '0.8125rem',
-                    padding: '8px 10px', outline: 'none', width: '100%', boxSizing: 'border-box',
-                    resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5,
-                  }}
-                />
-              </Field>
-
-              <Field label="Status">
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', userSelect: 'none' }}>
-                  <div
-                    onClick={() => setField('enabled', !form.enabled)}
-                    style={{
-                      width: '32px', height: '18px', borderRadius: '100px', position: 'relative', flexShrink: 0,
-                      background: form.enabled ? 'hsl(221 83% 55%)' : 'hsl(222 30% 22%)', transition: 'background 0.2s',
-                    }}
-                  >
-                    <div style={{
-                      position: 'absolute', top: '3px', left: form.enabled ? '17px' : '3px',
-                      width: '12px', height: '12px', borderRadius: '100px', background: 'white', transition: 'left 0.2s',
-                    }} />
-                  </div>
-                  <span style={{ fontSize: '0.8125rem', color: 'hsl(210 40% 80%)' }}>
-                    {form.enabled ? 'Ativo' : 'Inativo'}
-                  </span>
-                </label>
-              </Field>
-            </div>
-
-            {modalError && (
-              <p style={{ margin: 0, fontSize: '0.8125rem', color: 'hsl(0 72% 65%)', background: 'hsl(0 72% 50% / 0.08)', border: '1px solid hsl(0 72% 50% / 0.2)', borderRadius: '6px', padding: '8px 12px' }}>
-                {modalError}
-              </p>
+            {configs.length > 0 && (
+              <OrgChart top={top} others={others} selected={current?.agent_name ?? null} onSelect={setSelected} modelNameOf={modelNameOf} />
             )}
 
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-              <button onClick={closeModal} style={{ ...btnBase, background: 'transparent', color: 'hsl(215 20% 55%)', border: '1px solid hsl(222 30% 22%)' }}>
-                Cancelar
-              </button>
-              <button onClick={handleSave} disabled={modalSaving} style={{ ...btnBase, background: 'hsl(221 83% 53% / 0.15)', color: 'hsl(221 83% 70%)', border: '1px solid hsl(221 83% 53% / 0.35)', opacity: modalSaving ? 0.6 : 1 }}>
-                {modalSaving ? 'Salvando…' : (editingName ? 'Salvar' : 'Criar Agente')}
-              </button>
-            </div>
+            {current && (
+              <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+                <Card>
+                  <CardHeader
+                    title={infoOf(current.agent_name).label}
+                    description={<span className="font-mono">{current.agent_name}</span>}
+                    actions={(
+                      <>
+                        <Button variant="secondary" size="sm" onClick={() => openEdit(current)}><PencilIcon aria-hidden /> Editar</Button>
+                        <Button variant="danger" size="sm" onClick={() => { void handleDelete(current.agent_name) }} loading={deletingId === current.agent_name} aria-label={`Excluir ${current.agent_name}`}>
+                          {deletingId !== current.agent_name && <Trash2Icon aria-hidden />}
+                        </Button>
+                      </>
+                    )}
+                  />
+                  <DetailList
+                    className="px-5 pt-4 pb-4"
+                    items={[
+                      ['Papel', infoOf(current.agent_name).role],
+                      [current.agent_name === ORCHESTRATOR ? 'Coordena' : 'Responde a', current.agent_name === ORCHESTRATOR ? plural(others.length, 'agente', 'agentes') : (top.length ? 'Orquestrador' : '—')],
+                      ['Provider', providerNameOf(current)],
+                      ['Modelo', modelNameOf(current)],
+                      ['Temperatura', <span className="tabular-nums">{current.temperature.toLocaleString('pt-BR')}</span>],
+                      ['Máximo de tokens', current.max_tokens ? <span className="tabular-nums">{current.max_tokens.toLocaleString('pt-BR')}</span> : 'Padrão do modelo'],
+                    ]}
+                  />
+                  <div className="border-t border-border-subtle px-5 py-4">
+                    <Switch
+                      checked={current.enabled}
+                      onChange={(v) => { void update(current.agent_name, { enabled: v }) }}
+                      disabled={saving === current.agent_name}
+                      label={current.enabled ? 'Ativo' : 'Inativo'}
+                      description="Agentes inativos não são chamados pelo orquestrador."
+                    />
+                  </div>
+                </Card>
+
+                <Card>
+                  <CardHeader title="Modelo e instrução" description={saving === current.agent_name ? 'Salvando…' : 'As mudanças são salvas assim que você escolhe.'} />
+                  <div className="grid gap-4 px-5 pt-4 sm:grid-cols-2">
+                    <Field label="Provider" htmlFor="agent-provider">
+                      <Select
+                        id="agent-provider"
+                        value={current.provider_id}
+                        onChange={(e) => { void update(current.agent_name, { provider_id: e.target.value, model_id: getProviderModels(e.target.value)[0]?.id ?? current.model_id }) }}
+                      >
+                        {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </Select>
+                    </Field>
+                    <Field label="Modelo" htmlFor="agent-model" hint={getProviderModels(current.provider_id).length === 0 ? 'Nenhum modelo ativo neste provider.' : undefined}>
+                      <Select id="agent-model" value={current.model_id} onChange={(e) => { void update(current.agent_name, { model_id: e.target.value }) }}>
+                        {getProviderModels(current.provider_id).length > 0
+                          ? getProviderModels(current.provider_id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)
+                          : <option value={current.model_id}>{current.model_id}</option>}
+                      </Select>
+                    </Field>
+                    <Field label="Temperatura" htmlFor="agent-temperature" hint="De 0 a 2. Mais baixa, respostas mais previsíveis.">
+                      <Input
+                        id="agent-temperature"
+                        type="number" min={0} max={2} step={0.1}
+                        value={current.temperature}
+                        onChange={(e) => { void update(current.agent_name, { temperature: parseFloat(e.target.value) }) }}
+                        className="tabular-nums"
+                      />
+                    </Field>
+                  </div>
+                  <div className="px-5 pt-4 pb-5">
+                    <p className="mb-1.5 text-[13px] font-semibold text-text-strong">Instrução de sistema</p>
+                    <p className="rounded-md bg-surface-subtle px-4 py-3 text-[13.5px] leading-relaxed whitespace-pre-wrap text-text-default">
+                      {current.system_prompt || 'Sem instrução personalizada: o agente usa o prompt padrão do Harness.'}
+                    </p>
+                  </div>
+                </Card>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {modalOpen && (
+        <Dialog
+          title={editingName ? 'Editar agente' : 'Novo agente'}
+          onClose={closeModal}
+          footer={(
+            <>
+              <Button variant="ghost" onClick={closeModal}>Cancelar</Button>
+              <Button onClick={() => { void handleSave() }} loading={modalSaving}>{editingName ? 'Salvar' : 'Criar agente'}</Button>
+            </>
+          )}
+        >
+          <Field label="Nome do agente" htmlFor="f-agent-name" hint={editingName ? 'O nome identifica o agente e não pode ser alterado.' : 'Em inglês, como os demais: por exemplo, security_agent.'}>
+            <Input id="f-agent-name" mono value={form.agent_name} onChange={(e) => setField('agent_name', e.target.value)} placeholder="orchestrator_agent" disabled={!!editingName} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Provider" htmlFor="f-agent-provider">
+              <Select id="f-agent-provider" value={form.provider_id} onChange={(e) => onModalProviderChange(e.target.value)}>
+                {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Modelo" htmlFor="f-agent-model">
+              <Select id="f-agent-model" value={form.model_id} onChange={(e) => setField('model_id', e.target.value)}>
+                {modalProviderModels.length > 0
+                  ? modalProviderModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)
+                  : <option value={form.model_id}>{form.model_id || 'Nenhum modelo ativo'}</option>}
+              </Select>
+            </Field>
+            <Field label="Temperatura" htmlFor="f-agent-temperature" hint="De 0 a 2.">
+              <Input id="f-agent-temperature" value={form.temperature} onChange={(e) => setField('temperature', e.target.value)} placeholder="0,7" inputMode="decimal" />
+            </Field>
+            <Field label="Máximo de tokens" htmlFor="f-agent-max-tokens" hint="Vazio usa o padrão do modelo.">
+              <Input id="f-agent-max-tokens" value={form.max_tokens} onChange={(e) => setField('max_tokens', e.target.value)} placeholder="Padrão do modelo" inputMode="numeric" />
+            </Field>
           </div>
-        </div>
+          <Field label="Instrução de sistema" htmlFor="f-agent-prompt" hint="Opcional. Substitui o prompt padrão do agente.">
+            <Textarea id="f-agent-prompt" value={form.system_prompt} onChange={(e) => setField('system_prompt', e.target.value)} placeholder="Instrução de sistema personalizada" rows={4} className="resize-y" />
+          </Field>
+          <Switch checked={form.enabled} onChange={(v) => setField('enabled', v)} label={form.enabled ? 'Ativo' : 'Inativo'} description="Agentes inativos não são chamados pelo orquestrador." />
+          {modalError && <Notice>{modalError}</Notice>}
+        </Dialog>
       )}
-    </div>
-  )
-}
-
-// ── Helpers ────────────────────────────────────────────────────────────────
-
-const btnBase: React.CSSProperties = {
-  padding: '8px 16px', borderRadius: '8px', fontSize: '0.8125rem', fontWeight: 500, cursor: 'pointer',
-}
-
-const modalSelectStyle: React.CSSProperties = {
-  width: '100%', background: 'hsl(222 30% 14%)', border: '1px solid hsl(222 30% 22%)',
-  borderRadius: '6px', color: 'hsl(210 40% 90%)', fontSize: '0.875rem', padding: '8px 10px', outline: 'none',
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{ fontSize: '0.75rem', fontWeight: 600, letterSpacing: '0.05em', color: 'hsl(215 20% 48%)', textTransform: 'uppercase' }}>{label}</label>
-      {children}
-    </div>
-  )
-}
-
-function ModalInput({ value, onChange, placeholder, mono, disabled }: { value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; disabled?: boolean }) {
-  return (
-    <input
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      disabled={disabled}
-      style={{
-        background: disabled ? 'hsl(222 30% 11%)' : 'hsl(222 30% 14%)',
-        border: '1px solid hsl(222 30% 22%)', borderRadius: '6px',
-        color: disabled ? 'hsl(215 20% 40%)' : 'hsl(210 40% 90%)',
-        fontSize: '0.875rem', padding: '8px 10px', outline: 'none',
-        fontFamily: mono ? 'JetBrains Mono, monospace' : undefined,
-        width: '100%', boxSizing: 'border-box', cursor: disabled ? 'not-allowed' : undefined,
-      }}
-    />
-  )
-}
-
-function IconBtn({ children, title, onClick, danger, loading }: { children: React.ReactNode; title?: string; onClick: () => void; danger?: boolean; loading?: boolean }) {
-  return (
-    <button
-      title={title} onClick={onClick} disabled={loading}
-      style={{
-        width: '28px', height: '28px', borderRadius: '6px', border: 'none',
-        cursor: loading ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: danger ? 'hsl(0 72% 50% / 0.08)' : 'hsl(222 30% 16%)',
-        color: danger ? 'hsl(0 72% 60%)' : 'hsl(215 20% 55%)',
-        opacity: loading ? 0.5 : 1, transition: 'all 0.15s',
-      }}
-    >
-      {children}
-    </button>
-  )
-}
-
-function PencilIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-    </svg>
-  )
-}
-
-function TrashIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="3 6 5 6 21 6" />
-      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-      <path d="M10 11v6M14 11v6" />
-      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-    </svg>
+    </>
   )
 }
