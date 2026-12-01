@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Task, Step, LogEntry, AppliedFile } from '../types'
 import { api } from '../services/api'
+import { FileCodeIcon } from 'lucide-react'
+import { Card, CardHeader, StatusIndicator } from './ui'
 
 interface Props {
   task: Task
@@ -13,25 +15,6 @@ interface ParsedFile {
   size_bytes?: number
   error_message?: string | null
   real: boolean
-}
-
-const TYPE_STYLE: Record<string, React.CSSProperties> = {
-  py:   { color: 'hsl(199 89% 58%)', background: 'hsl(199 89% 48% / 0.1)', border: '1px solid hsl(199 89% 48% / 0.3)' },
-  tsx:  { color: 'hsl(262 83% 70%)', background: 'hsl(262 83% 53% / 0.1)', border: '1px solid hsl(262 83% 53% / 0.3)' },
-  ts:   { color: 'hsl(221 83% 65%)', background: 'hsl(221 83% 53% / 0.1)', border: '1px solid hsl(221 83% 53% / 0.3)' },
-  js:   { color: 'hsl(50 95% 55%)',  background: 'hsl(50 95% 50% / 0.1)',  border: '1px solid hsl(50 95% 50% / 0.3)'  },
-  jsx:  { color: 'hsl(50 95% 55%)',  background: 'hsl(50 95% 50% / 0.1)',  border: '1px solid hsl(50 95% 50% / 0.3)'  },
-  md:   { color: 'hsl(38 92% 55%)',  background: 'hsl(38 92% 50% / 0.1)',  border: '1px solid hsl(38 92% 50% / 0.3)'  },
-  sql:  { color: 'hsl(142 71% 52%)', background: 'hsl(142 71% 45% / 0.1)', border: '1px solid hsl(142 71% 45% / 0.3)' },
-  json: { color: 'hsl(215 20% 60%)', background: 'hsl(215 20% 14% / 0.5)', border: '1px solid hsl(215 20% 25%)'        },
-  yaml: { color: 'hsl(215 20% 60%)', background: 'hsl(215 20% 14% / 0.5)', border: '1px solid hsl(215 20% 25%)'        },
-  yml:  { color: 'hsl(215 20% 60%)', background: 'hsl(215 20% 14% / 0.5)', border: '1px solid hsl(215 20% 25%)'        },
-}
-
-const ACTION_STYLE: Record<string, React.CSSProperties> = {
-  created: { color: 'hsl(142 71% 52%)', background: 'hsl(142 71% 45% / 0.1)', border: '1px solid hsl(142 71% 45% / 0.3)' },
-  updated: { color: 'hsl(38 92% 55%)',  background: 'hsl(38 92% 50% / 0.1)',  border: '1px solid hsl(38 92% 50% / 0.3)'  },
-  error:   { color: 'hsl(0 72% 58%)',   background: 'hsl(0 72% 50% / 0.08)',  border: '1px solid hsl(0 72% 50% / 0.25)'  },
 }
 
 const KNOWN_EXTS = new Set([
@@ -74,9 +57,15 @@ function getFilesFromTask(task: Task): ParsedFile[] {
 }
 
 function fmtSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes}b`
-  return `${(bytes / 1024).toFixed(1)}kb`
+  if (bytes < 1024) return `${bytes} B`
+  return `${(bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} KB`
 }
+
+const ACTION = {
+  created: { tone: 'success', label: 'Criado' },
+  updated: { tone: 'info', label: 'Alterado' },
+  error: { tone: 'danger', label: 'Erro' },
+} as const
 
 export function ChangedFiles({ task }: Props) {
   const [appliedFiles, setAppliedFiles] = useState<AppliedFile[] | null>(null)
@@ -109,100 +98,47 @@ export function ChangedFiles({ task }: Props) {
 
   const errorCount = files.filter((f) => f.action === 'error').length
 
+  const description = hasReal
+    ? 'Escritos no disco do workspace'
+    : files.length > 0 ? 'Citados nos logs das etapas' : undefined
+
   return (
-    <div className="panel animate-fade-in" style={{ animationDelay: '300ms' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <p className="panel-title" style={{ textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>
-            Arquivos alterados
-          </p>
-          {hasReal && (
-            <span style={{
-              fontSize: '0.6875rem', fontWeight: 600, padding: '2px 8px', borderRadius: '100px',
-              background: 'hsl(142 71% 45% / 0.1)', color: 'hsl(142 71% 55%)', border: '1px solid hsl(142 71% 45% / 0.25)',
-            }}>
-              escritos no disco
-            </span>
-          )}
-        </div>
-        {files.length > 0 && (
-          <span style={{ fontSize: '0.75rem', fontFamily: 'JetBrains Mono, monospace', color: 'hsl(var(--muted-foreground))' }}>
+    <Card>
+      <CardHeader
+        title="Arquivos alterados"
+        description={description}
+        actions={files.length > 0 && (
+          <span className="text-[13px] text-text-muted tabular-nums">
             {files.length} {files.length === 1 ? 'arquivo' : 'arquivos'}
-            {errorCount > 0 && (
-              <span style={{ color: 'hsl(0 72% 58%)', marginLeft: '6px' }}>• {errorCount} erro{errorCount > 1 ? 's' : ''}</span>
-            )}
+            {errorCount > 0 && <span className="ml-2 font-medium text-danger">{errorCount} {errorCount > 1 ? 'erros' : 'erro'}</span>}
           </span>
         )}
-      </div>
+      />
 
       {files.length === 0 ? (
-        <p style={{ fontSize: '0.75rem', fontFamily: 'JetBrains Mono, monospace', color: 'hsl(var(--muted-foreground))' }}>
+        <p className="px-5 pt-3 pb-5 text-[13px] text-text-muted">
           {task.status === 'running'
-            ? 'Aguardando implementação…'
+            ? 'Aguardando a implementação…'
             : implDone && !task.workspace_path
-              ? 'Workspace não configurado — arquivos não foram escritos no disco.'
+              ? 'Workspace não configurado: os arquivos não foram escritos no disco.'
               : 'Nenhum arquivo detectado.'}
         </p>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+        <ul className="grid gap-x-4 px-3 pt-2 pb-3 md:grid-cols-2">
           {files.map((file) => (
-            <div
-              key={file.path}
-              title={file.action === 'error' ? (file.error_message ?? '') : file.path}
-              style={{
-                display: 'flex', alignItems: 'center', gap: '0.625rem',
-                background: 'hsl(var(--background))',
-                border: file.action === 'error'
-                  ? '1px solid hsl(0 72% 50% / 0.3)'
-                  : '1px solid hsl(var(--border) / 0.6)',
-                borderRadius: 'calc(var(--radius) - 2px)',
-                padding: '0.5rem 0.75rem',
-                minWidth: 0,
-              }}
-            >
-              <span style={{
-                flexShrink: 0, fontSize: '0.6875rem', fontFamily: 'JetBrains Mono, monospace',
-                padding: '0.125rem 0.375rem', borderRadius: '4px',
-                ...(TYPE_STYLE[file.ext] ?? {
-                  color: 'hsl(var(--muted-foreground))',
-                  background: 'hsl(var(--muted))',
-                  border: '1px solid hsl(var(--border))',
-                }),
-              }}>
-                .{file.ext || '?'}
+            <li key={file.path} title={file.action === 'error' ? (file.error_message ?? '') : file.path} className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2">
+              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface-subtle text-text-muted shadow-[inset_0_0_0_1px_var(--border-subtle)]">
+                <FileCodeIcon className="size-4 stroke-[1.8]" aria-hidden />
               </span>
-
-              <span style={{
-                fontSize: '0.75rem', fontFamily: 'JetBrains Mono, monospace',
-                color: file.action === 'error' ? 'hsl(0 72% 58%)' : 'hsl(var(--muted-foreground))',
-                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                minWidth: 0, flex: 1,
-              }}>
-                {file.path}
-              </span>
-
-              {file.real && file.action && (
-                <span style={{
-                  flexShrink: 0, fontSize: '0.6rem', fontWeight: 600, padding: '1px 6px',
-                  borderRadius: '4px', textTransform: 'uppercase', letterSpacing: '0.05em',
-                  ...(ACTION_STYLE[file.action] ?? {}),
-                }}>
-                  {file.action === 'created' ? '+' : file.action === 'updated' ? '~' : '✗'}
-                </span>
-              )}
-
+              <span className={`min-w-0 flex-1 truncate font-mono text-[12.5px] ${file.action === 'error' ? 'text-danger' : 'text-text-default'}`}>{file.path}</span>
               {file.real && file.size_bytes != null && file.action !== 'error' && (
-                <span style={{
-                  flexShrink: 0, fontSize: '0.6875rem', fontFamily: 'JetBrains Mono, monospace',
-                  color: 'hsl(215 20% 38%)',
-                }}>
-                  {fmtSize(file.size_bytes)}
-                </span>
+                <span className="shrink-0 font-mono text-xs text-text-muted tabular-nums">{fmtSize(file.size_bytes)}</span>
               )}
-            </div>
+              {file.real && file.action && <StatusIndicator tone={ACTION[file.action].tone} label={ACTION[file.action].label} size="sm" />}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </Card>
   )
 }

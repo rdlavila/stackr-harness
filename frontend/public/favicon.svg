@@ -1,5 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 56" fill="none">
-  <rect x="4" y="4"  width="56" height="16" rx="8" fill="#3B82F6"/>
-  <rect x="4" y="26" width="38" height="16" rx="8" fill="#60A5FA"/>
-  <rect x="4" y="46" width="24" height="10" rx="5" fill="#93C5FD"/>
+<!-- Símbolo Stackr com área de proteção (guia, pág. 3): as três camadas intactas
+     dentro de um quadro maior, para a marca não encostar nas bordas da aba. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432" fill="none">
+  <g transform="translate(32, 36.5)">
+    <path d="M349.6 0H18.4C8.23796 0 0 8.25786 0 18.4444V64.5556C0 74.7421 8.23796 83 18.4 83H349.6C359.762 83 368 74.7421 368 64.5556V18.4444C368 8.25786 359.762 0 349.6 0Z" fill="#0C447C"/>
+    <path opacity="0.75" d="M275.625 138H18.375C8.22677 138 0 146.258 0 156.444V202.556C0 212.742 8.22677 221 18.375 221H275.625C285.773 221 294 212.742 294 202.556V156.444C294 146.258 285.773 138 275.625 138Z" fill="#185FA5"/>
+    <path opacity="0.5" d="M202.583 276H18.4167C8.24542 276 0 284.258 0 294.444V340.556C0 350.742 8.24542 359 18.4167 359H202.583C212.755 359 221 350.742 221 340.556V294.444C221 284.258 212.755 276 202.583 276Z" fill="#378ADD"/>
+  </g>
 </svg>

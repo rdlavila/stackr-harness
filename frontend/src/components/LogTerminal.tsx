@@ -1,22 +1,22 @@
 import { useEffect, useRef } from 'react'
+import { CircleCheckIcon, CircleXIcon, ChevronRightIcon, TriangleAlertIcon } from 'lucide-react'
 import type { LogEntry } from '../types'
+import { cn } from '../lib/ui'
+import { StatusIndicator } from './ui'
 
 interface Props {
   logs: LogEntry[]
   connected: boolean
 }
 
-const levelColor: Record<string, string> = {
-  info:    'hsl(var(--foreground) / 0.75)',
-  success: 'hsl(var(--success))',
-  error:   'hsl(var(--destructive))',
-  warning: 'hsl(var(--warning))',
+const LEVEL: Record<string, { icon: typeof ChevronRightIcon; className: string }> = {
+  info: { icon: ChevronRightIcon, className: 'text-text-default' },
+  success: { icon: CircleCheckIcon, className: 'text-success' },
+  error: { icon: CircleXIcon, className: 'text-danger' },
+  warning: { icon: TriangleAlertIcon, className: 'text-warning' },
 }
 
-const levelPrefix: Record<string, string> = {
-  info: '›', success: '✓', error: '✗', warning: '⚠',
-}
-
+/** Log da execução em Geist Mono, sobre superfície clara; rola sozinho até a última linha. */
 export function LogTerminal({ logs, connected }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -27,68 +27,34 @@ export function LogTerminal({ logs, connected }: Props) {
   }, [logs.length])
 
   return (
-    <div
-      className="scanlines animate-fade-in"
-      style={{
-        display: 'flex', flexDirection: 'column',
-        height: '100%',
-        overflow: 'hidden',
-        borderRadius: 'var(--radius)',
-        background: 'hsl(220 47% 4%)',
-        border: '1px solid hsl(var(--border))',
-        animationDelay: '240ms',
-      }}
-    >
-      {/* Terminal header */}
-      <div
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem 1rem', borderBottom: '1px solid hsl(var(--border))', flexShrink: 0 }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'hsl(0 72% 51% / 0.6)', display: 'block' }} />
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'hsl(38 92% 50% / 0.6)', display: 'block' }} />
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'hsl(142 71% 45% / 0.6)', display: 'block' }} />
-          <span style={{ fontSize: '0.75rem', fontFamily: 'JetBrains Mono, monospace', color: 'hsl(var(--muted-foreground))', marginLeft: '0.5rem' }}>harness.log</span>
+    <section className="flex h-full flex-col overflow-hidden rounded-lg border border-border-subtle bg-surface shadow-elev-1">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-5 py-3">
+        <div className="min-w-0">
+          <h3 className="text-base leading-6 font-semibold text-text-strong">Log da execução</h3>
+          <p className="font-mono text-xs text-text-muted">harness.log</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span
-            className={connected ? 'animate-pulse-dot' : ''}
-            style={{ width: 6, height: 6, borderRadius: '50%', background: connected ? 'hsl(var(--success))' : 'hsl(var(--muted-foreground))', display: 'block' }}
-          />
-          <span style={{ fontSize: '0.75rem', fontFamily: 'JetBrains Mono, monospace', color: 'hsl(var(--muted-foreground))' }}>
-            {connected ? 'supabase realtime' : 'desconectado'}
-          </span>
-        </div>
+        <StatusIndicator tone={connected ? 'success' : 'neutral'} label={connected ? 'Supabase Realtime' : 'Desconectado'} size="sm" />
       </div>
 
-      <div
-        ref={containerRef}
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          overscrollBehavior: 'contain',
-          padding: '1rem',
-        }}
-      >
+      <div ref={containerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-surface-subtle px-5 py-4">
         {logs.length === 0 ? (
-          <p style={{ fontSize: '0.75rem', fontFamily: 'JetBrains Mono, monospace', color: 'hsl(var(--muted-foreground) / 0.5)' }}>
-            Aguardando logs<span className="cursor-blink" />
-          </p>
+          <p className="font-mono text-xs text-text-muted">Aguardando logs…</p>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
-            {logs.map((log) => (
-              <div
-                key={log.id}
-                style={{ display: 'flex', gap: '0.625rem', fontSize: '0.75rem', fontFamily: 'JetBrains Mono, monospace', lineHeight: 1.6, color: levelColor[log.level] ?? levelColor.info }}
-              >
-                <span style={{ flexShrink: 0, color: 'hsl(var(--muted-foreground) / 0.4)' }}>[{log.time}]</span>
-                <span style={{ flexShrink: 0, color: 'hsl(var(--muted-foreground) / 0.6)' }}>{levelPrefix[log.level]}</span>
-                <span style={{ wordBreak: 'break-all' }}>{log.message}</span>
-              </div>
-            ))}
-          </div>
+          <ol className="flex flex-col gap-1.5">
+            {logs.map((log) => {
+              const level = LEVEL[log.level] ?? LEVEL.info
+              const Icon = level.icon
+              return (
+                <li key={log.id} className={cn('flex gap-2.5 font-mono text-xs leading-5', level.className)}>
+                  <span className="shrink-0 text-text-muted tabular-nums">{log.time}</span>
+                  <Icon className="mt-0.5 size-3.5 shrink-0 stroke-[1.9]" aria-label={log.level} />
+                  <span className="min-w-0 break-all">{log.message}</span>
+                </li>
+              )
+            })}
+          </ol>
         )}
       </div>
-    </div>
+    </section>
   )
 }
