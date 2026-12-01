@@ -39,7 +39,7 @@ export function CurrentExecutionPanel({ task, currentCost }: Props) {
         title={runningStep ? 'Executando agora' : 'Última etapa'}
         description={runningStep ? `${RUN_STATUS.running.label} desde ${active.started_at ?? 'agora'}` : `Concluída às ${active.finished_at ?? '—'}`}
       />
-      <div className="grid gap-x-8 gap-y-2.5 px-5 pt-3 pb-5 sm:grid-cols-2">
+      <div className="flex flex-col gap-4 px-5 pt-3 pb-5">
         <DetailList items={step} />
         {cost.length > 0 && <DetailList items={cost} />}
       </div>

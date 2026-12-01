@@ -15,6 +15,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { cn, fieldClass, RUN_STATUS, type StatusTone } from '../lib/ui'
 
 // ── Botões ────────────────────────────────────────────────────────────────────
@@ -394,7 +395,8 @@ export function Dialog({ title, onClose, children, footer }: { title: string; on
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  return (
+  // Portal no body: a folha usa backdrop-filter, que prenderia o "fixed" dentro dela.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[rgb(16_24_40/0.32)] p-6"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}
@@ -407,7 +409,8 @@ export function Dialog({ title, onClose, children, footer }: { title: string; on
         <div className="flex flex-col gap-4 overflow-y-auto px-6 py-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-border-subtle px-6 py-4">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
